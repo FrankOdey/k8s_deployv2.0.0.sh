@@ -1,0 +1,177 @@
+MASTERNODE
+
+#!/bin/bash
+nano /etc/selinux/config (set SELINUX=disabled)
+nano sudo nano /etc/yum/pluginconf.d/subscription-manager.conf (disabled and set to 0)
+
+
+# Step 1: Install and configure Container Runtime prerequisites
+cat <<EOF | sudo tee /etc/modules-load.d/k8s.conf
+overlay
+br_netfilter
+EOF
+
+sudo modprobe overlay
+sudo modprobe br_netfilter
+
+cat <<EOF | sudo tee /etc/sysctl.d/k8s.conf
+net.bridge.bridge-nf-call-iptables = 1
+net.bridge.bridge-nf-call-ip6tables = 1
+net.ipv4.ip_forward = 1
+EOF
+
+sudo sysctl --system
+
+# Verify modules and sysctl params
+lsmod | grep br_netfilter
+lsmod | grep overlay
+sysctl net.bridge.bridge-nf-call-iptables net.bridge.bridge-nf-call-ip6tables net.ipv4.ip_forward
+
+# Step 2: Disable Swap
+echo "Disabling swap"
+sudo sed -i '/ swap / s/^\(.*\)$/#\1/g' /etc/fstab
+sudo swapoff -a
+sudo modprobe overlay
+sudo modprobe br_netfilter
+
+sudo setenforce 0
+sudo sed -i 's/^SELINUX=enforcing$/SELINUX=permissive/' /etc/selinux/config
+
+# This overwrites any existing configuration in /etc/yum.repos.d/kubernetes.repo
+cat <<EOF | sudo tee /etc/yum.repos.d/kubernetes.repo
+[kubernetes]
+name=Kubernetes
+baseurl=https://pkgs.k8s.io/core:/stable:/v1.28/rpm/
+enabled=1
+gpgcheck=1
+gpgkey=https://pkgs.k8s.io/core:/stable:/v1.28/rpm/repodata/repomd.xml.key
+exclude=kubelet kubeadm kubectl cri-tools kubernetes-cni
+EOF
+
+
+# Step 3: Install Container Runtime (cri-o)
+sudo curl -L -o /etc/yum.repos.d/devel:kubic:libcontainers:stable.repo https://download.opensuse.org/repositories/devel:/kubic:/libcontainers:/stable/CentOS_7/devel:kubic:libcontainers:stable.repo
+
+this worked for RHEL
+curl -L -o /etc/yum.repos.d/devel:kubic:libcontainers:stable:cri-o:1.28.repo https://download.opensuse.org/repositories/devel:kubic:libcontainers:stable:cri-o:1.28/CentOS_7/devel:kubic:libcontainers:stable:cri-o:1.28.repo
+
+this worked
+curl -L -o /etc/yum.repos.d/devel:kubic:libcontainers:stable:cri-o:1.30.repo https://download.opensuse.org/repositories/devel:kubic:libcontainers:stable:cri-o:1.30/U/devel:kubic:libcontainers:stable:cri-o:1.30.repo
+https://build.opensuse.org/project/show/isv:kubernetes:addons:cri-o:stable:v1.30
+
+
+
+apt-get update
+  apt-get install -y software-properties-common curl
+ KUBERNETES_VERSION=v1.30
+ CRIO_VERSION=v1.30
+  curl -fsSL https://pkgs.k8s.io/core:/stable:/$KUBERNETES_VERSION/deb/Release.key |     gpg --dearmor -o /etc/apt/keyrings/kubernetes-apt-keyring.gpg
+  echo "deb [signed-by=/etc/apt/keyrings/kubernetes-apt-keyring.gpg] https://pkgs.k8s.io/core:/stable:/$KUBERNETES_VERSION/deb/ /" |     tee /etc/apt/sources.list.d/kubernetes.list
+  
+curl -fsSL https://pkgs.k8s.io/addons:/cri-o:/stable:/$CRIO_VERSION/deb/Release.key |     gpg --dearmor -o /etc/apt/keyrings/cri-o-apt-keyring.gpg
+echo "deb [signed-by=/etc/apt/keyrings/cri-o-apt-keyring.gpg] https://pkgs.k8s.io/addons:/cri-o:/stable:/$CRIO_VERSION/deb/ /" |     tee /etc/apt/sources.list.d/cri-o.list
+  
+apt-get update
+
+apt-get install -y cri-o kubelet kubeadm kubectl
+
+
+
+
+
+**********************************************************************************************************************
+sudo apt install apt-transport-https ca-certificates curl gnupg2 software-properties-common -y
+ 
+export OS=xUbuntu_22.04
+export CRIO_VERSION=1.28
+ 
+echo "deb https://download.opensuse.org/repositories/devel:/kubic:/libcontainers:/stable/$OS/ /"| sudo tee /etc/apt/sources.list.d/devel:kubic:libcontainers:stable.list
+
+echo "deb http://download.opensuse.org/repositories/devel:/kubic:/libcontainers:/stable:/cri-o:/$CRIO_VERSION/$OS/ /"|sudo tee /etc/apt/sources.list.d/devel:kubic:libcontainers:stable:cri-o:$CRIO_VERSION.list
+ 
+curl -L https://download.opensuse.org/repositories/devel:kubic:libcontainers:stable:cri-o:$CRIO_VERSION/$OS/Release.key | sudo apt-key add -
+
+--------------
+curl -fsSL https://download.opensuse.org/repositories/devel:/kubic:/libcontainers:/stable:/cri-o:/1.28/xUbuntu_22.04/Release.key | sudo gpg --dearmor -o /usr/share/keyrings/libcontainers-crio-o-archive-keyring.gpg
+ 
+echo "deb [signed-by=/usr/share/keyrings/libcontainers-crio-o-archive-keyring.gpg] https://download.opensuse.org/repositories/devel:/kubic:/libcontainers:/stable:/cri-o:/1.28/xUbuntu_22.04/ /" | sudo tee /etc/apt/sources.list.d/devel:kubic:libcontainers:stable:cri-o:1.28.list
+/repositories/devel:/kubic:/libcontainers:/stable:/cri-o:/1.28/xUbuntu_22.04 - openSUSE Download
+ 
+$ sudo apt install cri-o cri-o-runc -y
+ 
+$ sudo systemctl start crio
+
+$ sudo systemctl enable crio
+ 
+$ sudo systemctl status crio
+ -------------------------------
+
+$ sudo apt install apt-transport-https ca-certificates curl gnupg2 software-properties-common -y
+ 
+$ export OS=xUbuntu_22.04
+$ export CRIO_VERSION=1.28
+
+=================================
+# 1) Download the 'keyring' for libcontainers
+curl -fsSL https://download.opensuse.org/repositories/devel:/kubic:/libcontainers:/stable/xUbuntu_22.04/Release.key| sudo gpg --dearmor -o /usr/share/keyrings/libcontainers-archive-keyring.gpg
+ 
+# 2) Download the 'keyring' for cri-o
+curl -fsSL https://download.opensuse.org/repositories/devel:/kubic:/libcontainers:/stable:/cri-o:/1.28/xUbuntu_22.04/Release.key | sudo gpg --dearmor -o /usr/share/keyrings/libcontainers-crio-o-archive-keyring.gpg
+ 
+# 3) Add the openSUSE libcontainers repository
+echo "deb [signed-by=/usr/share/keyrings/libcontainers-archive-keyring.gpg] https://download.opensuse.org/repositories/devel:/kubic:/libcontainers:/stable/xUbuntu_22.04/ /" | sudo tee /etc/apt/sources.list.d/devel:kubic:libcontainers:stable.list
+ 
+# 4) Add the openSUSE cri-o repository
+echo "deb [signed-by=/usr/share/keyrings/libcontainers-crio-o-archive-keyring.gpg] https://download.opensuse.org/repositories/devel:/kubic:/libcontainers:/stable:/cri-o:/1.28/xUbuntu_22.04/ /" | sudo tee /etc/apt/sources.list.d/devel:kubic:libcontainers:stable:cri-o:1.28.list
+
+=======================================================
+
+K8s installation
+sudo apt-get install -y apt-transport-https ca-certificates curl gpg
+curl -fsSL https://pkgs.k8s.io/core:/stable:/v1.29/deb/Release.key | sudo gpg --dearmor -o /etc/apt/keyrings/kubernetes-apt-keyring.gpg
+ 
+echo 'deb [signed-by=/etc/apt/keyrings/kubernetes-apt-keyring.gpg] https://pkgs.k8s.io/core:/stable:/v1.30/deb/ /' | sudo tee /etc/apt/sources.list.d/kubernetes.list
+ 
+sudo apt-get update
+sudo apt-get install -y kubelet kubeadm kubectl
+sudo apt-mark hold kubelet kubeadm kubectl
+
+**********************************************************************************************************************
+
+yum install crio
+systemctl status crio
+systemctl start crio
+
+
+# Step 5: Install kubelet, kubeadm, and kubectl
+sudo yum install -y kubelet kubeadm kubectl --disableexcludes=kubernetes
+sudo systemctl enable --now kubelet
+
+
+# Step 6: Initialize the control plane (only on the master node)
+# Replace 'ip_address_of_master_node' with the actual IP address of the master node.
+sudo kubeadm init --pod-network-cidr=10.244.0.0/16 --apiserver-advertise-address=10.3.15.7 --cri-socket=unix:///var/run/crio/crio.sock
+
+mkdir -p $HOME/.kube
+sudo cp -i /etc/kubernetes/admin.conf $HOME/.kube/config
+sudo chown $(id -u):$(id -g) $HOME/.kube/config
+
+# Step 7: Install Network components and run on the master node only
+kubectl apply -f https://github.com/coreos/flannel/raw/master/Documentation/kube-flannel.yml
+kubectl taint node $(hostname) node-role.kubernetes.io/control-plane:NoSchedule-
+kubectl taint node $(hostname) node-role.kubernetes.io/master:NoSchedule-
+
+# Step 8: Install Helm and run on the master node only
+wget https://get.helm.sh/helm-v3.7.2-linux-amd64.tar.gz
+tar -xvf helm-v3.7.2-linux-amd64.tar.gz
+mv linux-amd64/helm /usr/local/bin/
+
+
+Add Helm Repo
+helm repo add zone http://10.3.1.8:31009
+
+kubectl label node zone-opay-prod-vm2 zonenetwork=true
+
+kubectl label node zone-opay-prod-vm banknetwork=true
+
+kubectl label node zone-opay-prod-vm2 dependencynetwork=true
